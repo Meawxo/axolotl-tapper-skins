@@ -461,7 +461,12 @@ def release_downloads() -> dict[str, int]:
     return out
 
 
+def vocabulary() -> set[str]:
+    return {t["id"] for t in json.loads((ROOT / "tags.json").read_text())["tags"]}
+
+
 def cmd_stats() -> int:
+    vocab = vocabulary()
     packs = [p for p in all_packs() if p.get("discussion")]
     downloads = release_downloads()
     q = ("query($ids:[ID!]!){nodes(ids:$ids){... on Discussion{id reactionGroups{content reactors{totalCount}} "
@@ -485,7 +490,8 @@ def cmd_stats() -> int:
             changed = False
             for c in comments.values():
                 m = PROPOSE_RE.match(c["body"].strip())
-                if m and m[1] not in p["tagComments"] and len(p["tagComments"]) < 3 * MAX_TAGS:
+                # only words from tags.json: a free-text suggestion could put anything into index.json
+                if m and m[1] in vocab and m[1] not in p["tagComments"] and len(p["tagComments"]) < 3 * MAX_TAGS:
                     p["tagComments"][m[1]] = tag_comment(p["discussion"], m[1])
                     changed = True
             if changed:
