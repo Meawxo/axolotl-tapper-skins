@@ -44,4 +44,5 @@ jobs:
           gh issue comment "$ISSUE" --body "Done: the pack is hidden from the market."
           gh issue close "$ISSUE" --reason completed
       - if: failure() && github.event_name == 'issues'
-        run: gh issue comment "$ISSUE" --body "Not removed: this account has no pack with that id. Check the id and open a new issue."
+        run: |
+          gh issue comment "$ISSUE" --body "Not removed: this account has no pack with that id. Check the id and open a new issue."
