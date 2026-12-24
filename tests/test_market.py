@@ -86,6 +86,13 @@ class ZipTests(unittest.TestCase):
         with self.assertRaises(market.Refused):
             market.read_zip(bytes(data))
 
+    def test_trailing_newline_is_refused(self):
+        for rx, v in ((market.NAME_RE, "a.png\n"), (market.ID_RE, "abc\n"), (market.TAG_RE, "cute\n"),
+                      (market.VERSION_RE, "1.0.0\n")):
+            self.assertIsNone(rx.match(v), v)
+        with self.assertRaises(market.Refused):
+            market.read_zip(make_zip({"x.png\n": b""}))
+
     def test_refuses_not_zip_and_too_many(self):
         with self.assertRaises(market.Refused):
             market.read_zip(b"not a zip at all, definitely not" * 2)

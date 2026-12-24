@@ -44,10 +44,10 @@ UNPACKED_MAX = 16 * 1024 * 1024
 JSON_MAX = 1024 * 1024
 PNG_MAX = 8 * 1024 * 1024
 MAX_FILES = 64
-NAME_RE = re.compile(r"^[A-Za-z0-9_-]+\.(png|json)$")
-ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-VERSION_RE = re.compile(r"^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$")
-TAG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")  # items.js; the app's market accepts up to 32
+NAME_RE = re.compile(r"^[A-Za-z0-9_-]+\.(png|json)\Z")
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
+VERSION_RE = re.compile(r"^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\Z")
+TAG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}\Z")  # items.js; the app's market accepts up to 32
 LICENCES = ("CC-BY-SA-4.0", "CC-BY-4.0", "CC0-1.0")
 SLOTS = ("hat", "glasses", "top", "neck", "gloves", "other")
 TEXT_MAX = 64
@@ -57,7 +57,7 @@ ATTACH_RE = re.compile(r"https://github\.com/(?:user-attachments/files|meawxo/ax
                        r"/[0-9]{1,12}/[A-Za-z0-9._-]{1,128}\.zip", re.I)
 ATTACH_HOSTS = ("github.com",)
 ATTACH_REDIRECT_SUFFIX = ".githubusercontent.com"
-PROPOSE_RE = re.compile(r"^\+tag:\s*([a-z0-9][a-z0-9-]{0,23})\s*$")
+PROPOSE_RE = re.compile(r"^\+tag:\s*([a-z0-9][a-z0-9-]{0,23})\s*\Z")
 CANDIDATE_UP = 3
 
 
