@@ -15,13 +15,19 @@ export const MAX_ERRORS = 20;
 // Skin format version (D-061): "MAJOR.MINOR". A loader accepts every minor of the majors it knows (minors only add
 // optional fields, which older loaders ignore) and rejects any other major. Legacy manifests carry `"format": 1`
 // (= 1.0). 1.1 (M8): `variants` (colour variants), effect `slide`. 1.2 (M11, D-085): `rig`, `blockedSlots`, layer
-// `anchors` / `anchorTilt` (docs/SKIN_STANDARD.md §2).
+// `anchors` / `anchorTilt` (docs/SKIN_STANDARD.md §2). 1.3 (M13 C2, D-094): `part:*` layers, optional arms / eyes,
+// eye `style`, torso `typing` frames, `needs` (features a loader must have, else it refuses the skin).
 export const FORMAT_MAJOR = 1;
-export const FORMAT_MINOR = 2;
+export const FORMAT_MINOR = 3;
+// `needs` this loader has (CHARACTERS.md §2). An unknown need fails the skin with "needs: unsupported".
+export const KNOWN_NEEDS = Object.freeze(['arms-none', 'eyes-none', 'eyes-static', 'eyes-screen']);
+export const EYE_STYLES = Object.freeze(['shine', 'pupil', 'static', 'screen']);
+// Extra body parts (ears, tail, horns, ...): free ids, each following a parent layer (CHARACTERS.md §2).
+export const PART_RE = /^part:[a-z][a-z0-9-]{0,23}$/;
 const FORMAT_RE = /^([0-9]{1,3})\.([0-9]{1,3})$/;
 
 // Colour variants (D-062): layers whose sheets a palette may recolour; 'eyes' means the eyes' lid sheet.
-export const VARIANT_LAYERS = Object.freeze(['gills', 'torso', 'head', 'armL', 'armR', 'eyes']);
+export const VARIANT_LAYERS = Object.freeze(['gills', 'torso', 'head', 'armL', 'armR', 'eyes']);   // + part:* layers
 export const VARIANT_NAME_RE = /^[a-z][a-z0-9]{0,15}$/;
 export const DEFAULT_VARIANT = 'default';
 
@@ -56,8 +62,9 @@ export const LIMITS = Object.freeze({
     SLIDE_MAX: 16,
 });
 
-export const REQUIRED_LAYERS = Object.freeze(['torso', 'head', 'eyes', 'armL', 'armR', 'keyboard', 'mouse']);
-export const OPTIONAL_LAYERS = Object.freeze(['gills', 'desk']);
+export const REQUIRED_LAYERS = Object.freeze(['torso', 'head', 'keyboard', 'mouse']);
+// eyes needs `needs: eyes-none` to be left out, the arms (both or neither) `needs: arms-none` (format 1.3)
+export const OPTIONAL_LAYERS = Object.freeze(['gills', 'desk', 'eyes', 'armL', 'armR']);
 export const REQUIRED_EFFECTS = Object.freeze(['zzz', 'question']);
 // sparkle: validated if present, unused since D-046; censored: privacy-mode bar over the eyes (D-046)
 export const OPTIONAL_EFFECTS = Object.freeze(['sweat', 'sparkle', 'censored']);
@@ -543,7 +550,65 @@ function validateCarry(c, path, list, n, eyes) {
     return out;
 }
 
-function validateEyes(c, p, l, canvas) {
+// "needs": ["arms-none", ...] (format 1.3): every entry must be a feature this loader has.
+function validateNeeds(c, raw) {
+    if (raw === undefined)
+        return [];
+    if (!Array.isArray(raw) || raw.length > 8 || !raw.every(n => typeof n === 'string'))
+        return c.err('needs', 'bad list') ?? [];
+    if (!raw.every(n => KNOWN_NEEDS.includes(n)))
+        return c.err('needs', 'unsupported') ?? [];
+    return [...new Set(raw)];
+}
+
+// Eye styles (format 1.3): shine / pupil (a sprite moves inside each eye: today's eyes), static (blinks only),
+// screen (one face sprite per gaze direction, 3 x 3). static and screen need their `needs` entry.
+function validateEyes(c, p, l, canvas, needs) {
+    const styleRaw = own(l, 'style');
+    const style = styleRaw === undefined ? 'shine' : EYE_STYLES.includes(styleRaw) ? styleRaw
+        : c.err(`${p}.style`, 'unsupported');
+    if ((style === 'static' || style === 'screen') && !needs.includes(`eyes-${style}`))
+        c.err('needs', `eyes-${style} missing`);
+    if (style === 'static' || style === 'screen')
+        return validateSimpleEyes(c, p, l, canvas, style);
+    return {style: style ?? 'shine', ...validateShineEyes(c, p, l, canvas)};
+}
+
+// static / screen eyes: lids + blinks optional for screen; screen adds face sheet + 9 frames (row-major: up, level,
+// down x left, centre, right as the viewer sees it) at faceAt.
+function validateSimpleEyes(c, p, l, canvas, style) {
+    let face = null;
+    let ok = true;
+    if (style === 'screen') {
+        const src = c.file(`${p}.face`, own(l, 'face'), 'png');
+        const size = c.pair(`${p}.faceSize`, own(l, 'faceSize'), 1, 128);
+        const cols = c.int(`${p}.columns`, own(l, 'columns'), 1, LIMITS.FRAMES_MAX);
+        const at = c.pair(`${p}.faceAt`, own(l, 'faceAt'), -LIMITS.POS_MAX, LIMITS.POS_MAX);
+        const fr = own(l, 'faceFrames');
+        let frames = null;
+        if (!Array.isArray(fr) || fr.length !== 9)
+            c.err(`${p}.faceFrames`, fr === undefined ? 'missing' : 'wrong length');
+        else
+            frames = fr.map((f, i) => c.int(`${p}.faceFrames[${i}]`, f, 0, LIMITS.FRAMES_MAX - 1));
+        ok = Boolean(src && size && cols !== null && at && frames && frames.every(f => f !== null));
+        if (ok) {
+            const count = Math.max(...frames) + 1;
+            ok = Boolean(c.sheet(`${p}.face`, src, size[0], size[1], Math.max(count, cols), cols));
+            face = {sheet: src, size, at, frames};
+        }
+    }
+    const hasLids = own(l, 'lids') !== undefined || style === 'static';
+    const shine = hasLids ? validateShineEyes(c, p, l, canvas, false) : null;
+    return {style, face, pupilSheet: null, pupilSize: null, pupilFrames: {left: null, right: null},
+        shine: {left: null, right: null}, shineOffsets: {left: [], right: []},
+        lidSheet: shine?.lidSheet ?? null, lidSize: shine?.lidSize ?? null,
+        lidFrames: shine?.lidFrames ?? new FrozenMap([]), lidAt: shine?.lidAt ?? {left: null, right: null},
+        blinks: shine?.blinks ?? [], _ok: ok && (!hasLids || shine._ok)};
+}
+
+function validateShineEyes(c, p, l, canvas, withPupil = true) {
+    if (!withPupil)
+        return validateLids(c, p, l);
     const pupil = c.file(`${p}.pupil`, own(l, 'pupil'), 'png');
     const pupilSize = c.pair(`${p}.pupilSize`, own(l, 'pupilSize'), 1, 64);
     const pupilCols = c.int(`${p}.columns`, own(l, 'columns'), 1, LIMITS.FRAMES_MAX);
@@ -584,6 +649,13 @@ function validateEyes(c, p, l, canvas) {
         });
     }
 
+    const lid = validateLids(c, p, l);
+    return {pupilSheet: pupil, pupilSize, pupilFrames, shine, shineOffsets, ...lid,
+        _ok: Boolean(pupilSheet && lid._ok)};
+}
+
+// Eyelid sheet, frames, positions and blink programs (every eye style with lids).
+function validateLids(c, p, l) {
     const lids = c.file(`${p}.lids`, own(l, 'lids'), 'png');
     const lidSize = c.pair(`${p}.lidSize`, own(l, 'lidSize'), 1, 64);
     const lf = c.obj(`${p}.lidFrames`, own(l, 'lidFrames'));
@@ -656,11 +728,7 @@ function validateEyes(c, p, l, canvas) {
             blinks.push({name, steps: out});
         }
     }
-    return {
-        pupilSheet: pupil, pupilSize, pupilFrames, shine, shineOffsets,
-        lidSheet: lids, lidSize, lidFrames: new FrozenMap(lidFrames), lidAt, blinks,
-        _ok: Boolean(pupilSheet && lidSheet),
-    };
+    return {lidSheet: lids, lidSize, lidFrames: new FrozenMap(lidFrames), lidAt, blinks, _ok: Boolean(lidSheet)};
 }
 
 // Walks follow chains: unknown targets, cycles and depth (> FOLLOW_DEPTH_MAX hops) are errors.
@@ -763,11 +831,12 @@ function validateVariants(c, raw, layerIds) {
         return c.err('variants', 'not an object');
     const layersRaw = own(raw, 'layers');
     const layers = [];
-    if (!Array.isArray(layersRaw) || layersRaw.length === 0 || layersRaw.length > VARIANT_LAYERS.length) {
+    if (!Array.isArray(layersRaw) || layersRaw.length === 0 || layersRaw.length > LIMITS.LAYERS_MAX) {
         c.err('variants.layers', layersRaw === undefined ? 'missing' : 'bad list');
     } else {
         for (const id of layersRaw) {
-            if (typeof id !== 'string' || !VARIANT_LAYERS.includes(id) || !layerIds.has(id) || layers.includes(id))
+            if (typeof id !== 'string' || !(VARIANT_LAYERS.includes(id) || PART_RE.test(id)) || !layerIds.has(id) ||
+                layers.includes(id))
                 c.err('variants.layers', 'bad layer');
             else
                 layers.push(id);
@@ -850,9 +919,9 @@ function validate(input) {
         if (!isObj(l))
             return c.err(`layers[${i}]`, 'not an object');
         const id = own(l, 'id');
-        if (typeof id !== 'string' || !ID_RE.test(id))
+        if (typeof id !== 'string' || !(ID_RE.test(id) || PART_RE.test(id)))
             return c.err(`layers[${i}].id`, 'bad id');
-        if (!KNOWN_LAYERS.has(id))
+        if (!KNOWN_LAYERS.has(id) && !PART_RE.test(id))
             return null; // unknown layers are ignored
         const p = `layers.${id}`;
         if (raw[id])
@@ -861,7 +930,7 @@ function validate(input) {
         const followRaw = own(l, 'follow');
         let follow = null;
         if (followRaw !== undefined && followRaw !== null) {
-            if (typeof followRaw !== 'string' || !ID_RE.test(followRaw) || followRaw === id)
+            if (typeof followRaw !== 'string' || !(ID_RE.test(followRaw) || PART_RE.test(followRaw)) || followRaw === id)
                 c.err(`${p}.follow`, 'unknown layer');
             else
                 follow = followRaw;
@@ -906,6 +975,18 @@ function validate(input) {
         if (!raw[id])
             c.err(`layers.${id}`, 'missing');
     }
+    const needs = validateNeeds(c, own(m, 'needs'));
+    const hasArms = Boolean(raw.armL || raw.armR);
+    if (hasArms) {
+        for (const arm of ['armL', 'armR']) {
+            if (!raw[arm])
+                c.err(`layers.${arm}`, 'missing');
+        }
+    } else if (!needs.includes('arms-none')) {
+        c.err('layers.armL', 'missing');
+    }
+    if (!raw.eyes && !needs.includes('eyes-none'))
+        c.err('layers.eyes', 'missing');
     if (c.failed)
         return {c, skin: null};
 
@@ -937,7 +1018,7 @@ function validate(input) {
         }
         l.carry = nullObj(out);
     }
-    const eyesParent = L.eyes.follow;
+    const eyesParent = L.eyes ? L.eyes.follow : null;
     if (eyesParent && L[eyesParent] && !L[eyesParent].carry.eyes)
         c.err(`layers.${eyesParent}.carry.eyes`, 'missing');
 
@@ -969,10 +1050,19 @@ function validate(input) {
                 c.err(`layers.gills.frames.${anim}`, 'missing');
         }
     }
+    // parts: follow a layer; `idle` loops with breathing, optional `busy` (typing, like the gills) and `sleep`
+    for (const l of layers) {
+        if (!PART_RE.test(l.id))
+            continue;
+        if (l.follow === null)
+            c.err(`layers.${l.id}.follow`, 'missing');
+        if (!l.frames.idle)
+            c.err(`layers.${l.id}.frames.idle`, 'missing');
+    }
 
     // ---- arms: rest, must follow a root layer (the lean root)
     let leanRoot = null;
-    for (const arm of ['armL', 'armR']) {
+    for (const arm of hasArms ? ['armL', 'armR'] : []) {
         if (!L[arm].frames.rest)
             c.err(`layers.${arm}.frames.rest`, 'missing');
         const parent = L[arm].follow;
@@ -991,7 +1081,7 @@ function validate(input) {
 
     // ---- reach / owner
     const reach = {armL: new Map(), armR: new Map()};
-    for (const arm of ['armL', 'armR']) {
+    for (const arm of hasArms ? ['armL', 'armR'] : []) {
         const r = c.obj(`layers.${arm}.reach`, own(raw[arm], 'reach'));
         if (!r)
             continue;
@@ -1018,6 +1108,8 @@ function validate(input) {
             keyMap.set(k.code, {rect: k.rect, zone: k.zone});
             const inL = reach.armL.has(k.code);
             const inR = reach.armR.has(k.code);
+            if (!hasArms)
+                continue; // no arms: the keys only light up and the body bounces (CHARACTERS.md §2)
             if (inL && inR)
                 c.err(`layers.armR.reach.${k.code}`, 'owned twice');
             else if (!inL && !inR)
@@ -1035,7 +1127,7 @@ function validate(input) {
 
     // reachMouseMode (armL): covers armL's reach keys, optionally more (D-044)
     const reachMouseMode = new Map();
-    const rmm = c.obj('layers.armL.reachMouseMode', own(raw.armL, 'reachMouseMode'));
+    const rmm = hasArms ? c.obj('layers.armL.reachMouseMode', own(raw.armL, 'reachMouseMode')) : null;
     if (rmm) {
         for (const k of keysOf(rmm, LIMITS.KEYS_MAX)) {
             const rp = `layers.armL.reachMouseMode.${pathKey(k)}`;
@@ -1120,7 +1212,7 @@ function validate(input) {
         }
     }
     const mouseReach = new Map();
-    const mr = c.obj('layers.armR.mouseReach', own(raw.armR, 'mouseReach'));
+    const mr = hasArms ? c.obj('layers.armR.mouseReach', own(raw.armR, 'mouseReach')) : null;
     if (mr) {
         for (const k of keysOf(mr, 1024)) {
             const rp = `layers.armR.mouseReach.${pathKey(k)}`;
@@ -1145,7 +1237,7 @@ function validate(input) {
     }
 
     // ---- eyes
-    const eyes = validateEyes(c, 'layers.eyes', raw.eyes, canvas);
+    const eyes = raw.eyes ? validateEyes(c, 'layers.eyes', raw.eyes, canvas, needs) : null;
 
     // ---- letters + font, effects
     const lettersRaw = own(m, 'letters');
@@ -1168,11 +1260,13 @@ function validate(input) {
             blockedSlots = [...new Set(blockedRaw)];
     }
 
-    if (c.failed || !keyList || !font || !eyes._ok || !highlights || !range || !canvas || !leanRoot)
+    if (c.failed || !keyList || !font || (eyes && !eyes._ok) || !highlights || !range || !canvas ||
+        (hasArms && !leanRoot))
         return {c, skin: c.failed ? null : c.err('manifest', 'invalid')};
 
     // ---- assemble
-    delete eyes._ok;
+    if (eyes)
+        delete eyes._ok;
     const headCarryEyes = L[eyesParent]?.carry.eyes ?? [];
     const sheets = nullObj([...c.sheets.entries()]);
     const skin = {
@@ -1185,12 +1279,12 @@ function validate(input) {
         leanRoot,
         keyboard: {layer: 'keyboard', keys: new FrozenMap(keyMap), zoneRep: zoneRepresentatives(keyList)},
         mouse: {layer: 'mouse', range, buttons, highlights},
-        arms: {
+        arms: hasArms ? {
             armL: {reach: new FrozenMap(reach.armL), reachMouseMode: new FrozenMap(reachMouseMode),
                 rest: L.armL.frames.rest[0], lean: L.armL.lean},
             armR: {reach: new FrozenMap(reach.armR), mouseReach: new FrozenMap(mouseReach),
                 rest: L.armR.frames.rest[0], lean: L.armR.lean},
-        },
+        } : null,
         owner: new FrozenMap(owner),
         head: {
             gaze,
@@ -1206,6 +1300,7 @@ function validate(input) {
         variants,
         rig,
         blockedSlots,
+        needs,
     };
     void headSheet;
     return {c, skin: deepFreeze(skin)};
