@@ -1,0 +1,27 @@
+# Build the website (site/ + generated index.json, stats.json, previews) and deploy it to GitHub Pages.
+name: Pages
+on:
+  push:
+    branches: [main]
+    paths: [site/**, packs/**, stats/**, tags.json, tools/market.py]
+  workflow_dispatch:
+permissions: {}
+concurrency: {group: pages, cancel-in-progress: true}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: python3 -I tools/market.py build-site _site
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: _site}
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: {pages: write, id-token: write}
+    environment: {name: github-pages, url: '${{ steps.deploy.outputs.page_url }}'}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

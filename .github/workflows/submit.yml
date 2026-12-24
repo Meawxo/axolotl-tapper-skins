@@ -1,0 +1,77 @@
+# Check and publish a pack from the "Submit or update a pack" issue form (README "How it works").
+name: Submit
+on:
+  issues:
+    types: [opened, edited]
+permissions: {}
+jobs:
+  check:
+    # untrusted input: the issue body only reaches the script through env, the job has no write access
+    if: github.event.issue.state == 'open' && contains(github.event.issue.labels.*.name, 'submission')
+    runs-on: ubuntu-latest
+    permissions: {contents: read, issues: read}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q gjs
+      - run: python3 -I tools/market.py check out
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          AUTHOR_ID: ${{ github.event.issue.user.id }}
+          AUTHOR_LOGIN: ${{ github.event.issue.user.login }}
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: submission, path: out/, retention-days: 3, if-no-files-found: ignore}
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions: {contents: write, discussions: write, issues: write, actions: write}
+    concurrency: {group: market-write, cancel-in-progress: false}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: submission, path: out}
+      - run: python3 -I tools/market.py publish out
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packs
+          git commit -q -m "Publish $(cat out/done.txt) (#$ISSUE)"
+          git push -q
+      - run: gh workflow run pages.yml --ref main
+      - run: |
+          key=$(cut -d' ' -f1 out/done.txt)
+          gh issue comment "$ISSUE" --body "Published ✅ It shows up on the website and in the app within a few minutes: https://meawxo.github.io/axolotl-tapper-skins/#/pack/$key"
+          gh issue close "$ISSUE" --reason completed
+      - if: failure()
+        run: gh issue comment "$ISSUE" --body "The checks passed but publishing failed. A maintainer will look at it; no need to resubmit."
+
+  refused:
+    needs: check
+    if: failure() && needs.check.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions: {issues: write}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: {name: submission, path: out}
+      - run: |
+          python3 -I - > comment.md <<'PY'
+          import json
+          try:
+              errors = json.load(open("out/result.json"))["errors"]
+          except Exception:
+              errors = ["the check could not run; a maintainer will look at it"]
+          print("The pack was not published. Fix these and edit the issue (attach the new .zip); the checks run again.\n")
+          print("```\n" + "\n".join(e.replace("`", "'") for e in errors)[:6000] + "\n```")
+          PY
+          gh issue comment "$ISSUE" --body-file comment.md

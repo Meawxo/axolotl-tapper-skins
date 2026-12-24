@@ -1,0 +1,47 @@
+# "Remove my pack" (owner only), and a maintainer takedown that also deletes the release assets (fan art, D-078).
+name: Remove
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      pack:
+        description: 'Pack to take down, "owner-id/pack-id" (deletes its release assets too)'
+        required: true
+permissions: {}
+jobs:
+  remove:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.issue.labels.*.name, 'removal')
+    runs-on: ubuntu-latest
+    permissions: {contents: write, issues: write, actions: write}
+    concurrency: {group: market-write, cancel-in-progress: false}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: run
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            python3 -I tools/market.py takedown "$PACK" | tee out.txt
+          else
+            python3 -I tools/market.py remove | tee out.txt
+          fi
+        env:
+          PACK: ${{ inputs.pack }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          AUTHOR_ID: ${{ github.event.issue.user.id }}
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A packs
+          git commit -q -m "$(cat out.txt)"
+          git push -q
+          gh workflow run pages.yml --ref main
+      - if: github.event_name == 'issues'
+        run: |
+          gh issue comment "$ISSUE" --body "Done: the pack is hidden from the market."
+          gh issue close "$ISSUE" --reason completed
+      - if: failure() && github.event_name == 'issues'
+        run: gh issue comment "$ISSUE" --body "Not removed: this account has no pack with that id. Check the id and open a new issue."
