@@ -13,6 +13,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with: {ref: main}  # the latest main, not the commit the event saw: writers run one after another
       - run: python3 -I tools/market.py stats
       - run: |
           git config user.name "github-actions[bot]"

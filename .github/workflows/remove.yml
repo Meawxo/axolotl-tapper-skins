@@ -20,6 +20,7 @@ jobs:
       ISSUE: ${{ github.event.issue.number }}
     steps:
       - uses: actions/checkout@v4
+        with: {ref: main}  # the latest main, not the commit the event saw: writers run one after another
       - id: run
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then

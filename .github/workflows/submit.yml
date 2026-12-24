@@ -12,7 +12,7 @@ jobs:
     permissions: {contents: read, issues: read}
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
+        with: {ref: main, persist-credentials: false}
       - run: sudo apt-get update -q && sudo apt-get install -y -q gjs
       - run: python3 -I tools/market.py check out
         env:
@@ -34,6 +34,7 @@ jobs:
       ISSUE: ${{ github.event.issue.number }}
     steps:
       - uses: actions/checkout@v4
+        with: {ref: main}  # the latest main, not the commit the event saw: writers run one after another
       - uses: actions/download-artifact@v4
         with: {name: submission, path: out}
       - run: python3 -I tools/market.py publish out
