@@ -1,0 +1,34 @@
+{
+  "id": "test-beanie",
+  "owner": 201445981,
+  "kind": "item",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-24",
+      "tag": "201445981-test-beanie-v1.0.0",
+      "url": "https://github.com/meawxo/axolotl-tapper-skins/releases/download/201445981-test-beanie-v1.0.0/test-beanie-1.0.0.zip",
+      "sha256": "173d3c20172e235d5afd14221e87407799cfb80753d68227a40177936a3713a6",
+      "size": 2956
+    }
+  ],
+  "tagComments": {
+    "winter": {
+      "id": "DC_kwDOWgrOQM4BO_7K",
+      "url": "https://github.com/Meawxo/axolotl-tapper-skins/discussions/2#discussioncomment-20709066"
+    }
+  },
+  "removed": false,
+  "slot": "hat",
+  "name": "Test beanie (pipeline check)",
+  "author": "Meawxo",
+  "licence": "CC-BY-SA-4.0",
+  "tags": [
+    "winter"
+  ],
+  "rig": null,
+  "fanArtOf": null,
+  "discussion": "D_kwDOWgrOQM4Ash02",
+  "discussionNumber": 2,
+  "discussionUrl": "https://github.com/Meawxo/axolotl-tapper-skins/discussions/2"
+}
