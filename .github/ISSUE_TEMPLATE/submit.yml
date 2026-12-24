@@ -1,0 +1,61 @@
+name: Submit or update a pack
+description: Publish a skin or item for Axolotl Tapper. It goes live as soon as the checks pass.
+title: "Pack: "
+labels: [submission]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Attach your pack as a `.zip` (flat folder, `manifest.json` for a skin or `item.json` for an item, plus a
+        **192 × 144 `preview.png`**). Rules: [SKIN_STANDARD](https://github.com/meawxo/axolotl-tapper-skins#pack-rules).
+        To update a pack, submit it again with the same id and a higher version. If a check fails, the bot says why:
+        edit this issue (attach the fixed zip) and the checks run again.
+  - type: textarea
+    id: pack
+    attributes:
+      label: Pack
+      description: Drag the .zip file here (max 4 MiB).
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Display name (skins only)
+      description: Items take name, version, licence and tags from item.json.
+  - type: input
+    id: version
+    attributes:
+      label: Version (skins only)
+      placeholder: 1.0.0
+  - type: dropdown
+    id: licence
+    attributes:
+      label: Licence (skins only)
+      options: [CC-BY-SA-4.0, CC-BY-4.0, CC0-1.0]
+  - type: input
+    id: tags
+    attributes:
+      label: Tags (skins only)
+      description: Up to 10, comma-separated, e.g. cute, winter. See tags.json for the usual ones.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmations
+      options:
+        - label: I drew this myself (or it is a remix credited with remixOf), and I may publish it under the licence above.
+          required: true
+        - label: It shows no real people.
+          required: true
+        - label: It is free to use; no ads, no paid content, no "official" wording.
+          required: true
+  - type: checkboxes
+    id: fanart
+    attributes:
+      label: Fan art
+      options:
+        - label: This shows a character owned by someone else (fan art). It is removed at once if the owner asks.
+  - type: input
+    id: fanowner
+    attributes:
+      label: Character owner (fan art only)
+      placeholder: e.g. Example Studio Inc.

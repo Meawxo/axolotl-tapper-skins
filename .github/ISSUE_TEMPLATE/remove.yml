@@ -1,0 +1,12 @@
+name: Remove my pack
+description: Hide one of your packs from the market (people who installed it keep their copy).
+title: "Remove: "
+labels: [removal]
+body:
+  - type: input
+    id: id
+    attributes:
+      label: Pack id
+      description: The id of a pack you published (from this GitHub account).
+    validations:
+      required: true

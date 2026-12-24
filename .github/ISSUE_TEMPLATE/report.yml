@@ -1,0 +1,28 @@
+name: Report a pack
+description: Copied art, a character you own, real people, or anything else that breaks the rules.
+title: "Report: "
+labels: [report]
+body:
+  - type: input
+    id: pack
+    attributes:
+      label: Pack
+      description: Link to the pack page or its Discussion.
+    validations:
+      required: true
+  - type: dropdown
+    id: reason
+    attributes:
+      label: Reason
+      options:
+        - I own this character (fan art takedown)
+        - Copied art
+        - Shows a real person
+        - Broken or harmful
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
