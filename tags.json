@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "tags": [
+    {"id": "cute", "label": "Cute"},
+    {"id": "spooky", "label": "Spooky"},
+    {"id": "summer", "label": "Summer"},
+    {"id": "winter", "label": "Winter"},
+    {"id": "cozy", "label": "Cozy"},
+    {"id": "formal", "label": "Formal"},
+    {"id": "pixel", "label": "Pixel"},
+    {"id": "minimal", "label": "Minimal"},
+    {"id": "retro", "label": "Retro"},
+    {"id": "colourful", "label": "Colourful", "aliases": ["colorful"]},
+    {"id": "dark", "label": "Dark"},
+    {"id": "fan-art", "label": "Fan art"},
+    {"id": "hat", "label": "Hat", "slot": "hat"},
+    {"id": "glasses", "label": "Glasses", "slot": "glasses"},
+    {"id": "top", "label": "Top", "slot": "top"},
+    {"id": "scarf", "label": "Scarf", "slot": "neck"},
+    {"id": "gloves", "label": "Gloves", "slot": "gloves"}
+  ]
+}
