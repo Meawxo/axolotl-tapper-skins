@@ -358,11 +358,12 @@ def tag_comment(discussion: str, tag: str) -> dict:
 
 
 def cmd_publish(out: Path) -> int:
-    meta = json.loads((out / "meta.json").read_text())
+    # The artifact comes from the read-only check job; nothing in it is trusted. Every check runs again here, under
+    # the market-write lock and on the latest main, with the owner from the event payload (env), not from meta.json.
     data = (out / "pack.zip").read_bytes()
-    if hashlib.sha256(data).hexdigest() != meta["sha256"] or len(data) != meta["size"]:
-        raise RuntimeError("artifact changed between check and publish")
-    files = read_zip(data)  # the preview is taken from the checked zip again, not from the artifact folder
+    meta = check_submission(parse_form(os.environ.get("ISSUE_BODY", "")), int(os.environ["AUTHOR_ID"]),
+                            os.environ["AUTHOR_LOGIN"], data)
+    files = read_zip(data)
     owner, pid, version = meta["owner"], meta["id"], meta["version"]
     tag = f"{owner}-{pid}-v{version}"
     asset = f"{pid}-{version}.zip"

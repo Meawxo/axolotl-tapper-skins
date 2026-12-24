@@ -155,6 +155,27 @@ class CheckTests(Repo):
         self.assertEqual(market.check_submission(form(), 7, "y", hat_zip())["owner"], 7)
 
 
+@unittest.skipUnless(shutil.which("gjs"), "gjs needed for the app validator")
+class PublishTests(Repo):
+    def test_publish_rechecks_and_ignores_a_forged_meta(self):
+        out = self.tmp / "out"
+        out.mkdir()
+        (out / "pack.zip").write_bytes(hat_zip())
+        (out / "meta.json").write_text(json.dumps({"owner": 999, "id": "someone-else"}))
+        body = "### Confirmations\n\n" + CONFIRM
+        env = {"ISSUE_BODY": body, "AUTHOR_ID": "42", "AUTHOR_LOGIN": "me"}
+        with mock.patch.dict("os.environ", env), mock.patch.object(market, "gh", return_value=""), \
+                mock.patch.object(market, "graphql", side_effect=RuntimeError("no network in tests")):
+            with self.assertRaises(RuntimeError):
+                market.cmd_publish(out)       # stops at the Discussion call, after the files are written
+        p = market.load_pack(42, "test-hat")
+        self.assertEqual((p["owner"], p["author"], p["versions"][0]["version"]), (42, "me", "1.0.0"))
+        self.assertIsNone(market.load_pack(999, "someone-else"))
+        market.save_pack({**p, "versions": [{"version": "1.0.0"}]})
+        with mock.patch.dict("os.environ", env), self.assertRaisesRegex(market.Refused, "newer"):
+            market.cmd_publish(out)
+
+
 class IndexTests(Repo):
     def pack(self, **kw):
         p = {"id": "test-hat", "owner": 42, "kind": "item", "slot": "hat", "name": "Test hat", "author": "someone",

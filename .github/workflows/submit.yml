@@ -37,12 +37,18 @@ jobs:
         with: {ref: main}  # the latest main, not the commit the event saw: writers run one after another
       - uses: actions/download-artifact@v4
         with: {name: submission, path: out}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q gjs
       - run: python3 -I tools/market.py publish out
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          AUTHOR_ID: ${{ github.event.issue.user.id }}
+          AUTHOR_LOGIN: ${{ github.event.issue.user.login }}
       - name: Commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add packs
+          git pull -q --rebase --autostash origin main
           git commit -q -m "Publish $(cat out/done.txt) (#$ISSUE)"
           git push -q
       - run: gh workflow run pages.yml --ref main
