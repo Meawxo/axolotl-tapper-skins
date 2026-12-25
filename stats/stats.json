@@ -1,7 +1,7 @@
 {
  "packs": {
   "201445981/test-beanie": {
-   "downloads": 0,
+   "downloads": 3,
    "stars": 0,
    "tags": {
     "winter": {
@@ -13,5 +13,5 @@
    }
   }
  },
- "updated": "2026-12-24"
+ "updated": "2026-12-25"
 }
